@@ -30,6 +30,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--foil);outline-offse
 #list button{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;background:none;color:var(--ink);padding:10px 16px;border-radius:0;font-weight:500}
 #list button[aria-pressed=true]{background:#64182d;font-weight:700}
 #list span:last-child{flex:none;font-variant-numeric:tabular-nums}
+#mode{display:flex;background:var(--deep);border-radius:14px;padding:4px}
+#mode button{min-height:44px;padding:0 26px;font-size:16px;border-radius:10px;background:none;color:var(--soft)}
+#mode button[aria-pressed=true]{background:#64182d;color:var(--ink)}
 #tools{width:100%}#stamp{display:block;font-variant-numeric:tabular-nums}
 #reload{background:none;color:var(--ink);text-decoration:underline;padding:0 16px}
 a{color:inherit}
@@ -40,7 +43,10 @@ small{font-size:13px}
 <body>
 <main>
 <h1>Alkokompassi</h1>
-<svg id="dial" viewBox="-100 -100 200 200" role="img" aria-label="Pullon suu osoittaa kohti Alkoa">
+<div id="mode" role="group" aria-label="Mitä etsitään">
+ <button data-m="alko" aria-pressed="true">Alko</button><button data-m="baari" aria-pressed="false">Baari</button>
+</div>
+<svg id="dial" viewBox="-100 -100 200 200" role="img" aria-label="Pullon suu osoittaa kohti kohdetta">
  <circle r="96" fill="#360815"/>
  <g id="rose" fill="#e9bfb9" font-size="13" font-weight="650" text-anchor="middle"></g>
  <g id="needle">
@@ -61,12 +67,12 @@ small{font-size:13px}
 <a id="map" class="btn" hidden target="_blank" rel="noopener">Avaa reitti kartalla</a>
 <ul id="list" hidden></ul>
 <div id="tools" hidden><small id="stamp"></small><button id="reload">Hae myymälät uudelleen</button></div>
-<small>Tarkista aukiolo: <a href="https://www.alko.fi" target="_blank" rel="noopener">alko.fi</a><br>Myymälätiedot © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></small>
+<small><span id="hours-alko">Tarkista aukiolo: <a href="https://www.alko.fi" target="_blank" rel="noopener">alko.fi</a></span><span id="hours-baari" hidden>Tarkista baarin aukiolo ennen lähtöä.</span><br>Paikkatiedot © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></small>
 </main>
 <script>
 {
 const $ = id => document.getElementById(id);
-const KEY = 'alkot-v3', DAY = 864e5, WEEK = 7 * DAY, rad = Math.PI / 180;
+const DAY = 864e5, WEEK = 7 * DAY, rad = Math.PI / 180;
 const APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
 const PERMIT = APPLE ? 'Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.'
   : 'Salli se selaimen sivustoasetuksista ja tarkista, että puhelimen sijainti on päällä.';
@@ -75,13 +81,32 @@ const HEAD = '[out:json][timeout:25];area["ISO3166-1"="FI"][admin_level=2]->.a;(
 // Perushaku on nopea. Lisähaku löytää muilla tavoin merkityt myymälät ja ajetaan taustalla.
 const BASIC = HEAD + 'nwr["shop"="alcohol"]["brand"~"^Alko( |$)",i](area.a);nwr["shop"="alcohol"]["name"~"^Alko( |$)",i](area.a);' + TAIL;
 const EXTRA = HEAD + 'nwr["brand"="Alko"](area.a);nwr["name"="Alko"](area.a);nwr["operator"="Alko"](area.a);nwr["operator"="Alko Oy"](area.a);' + TAIL;
+const BARS = HEAD + 'nwr["amenity"~"^(bar|pub|nightclub)$"](area.a);' + TAIL;
 
 // Myymälät, jotka puuttuvat OpenStreetMapista. Lisää uusi rivi tähän.
 const MANUAL = [
   { id: 'oma-2755', lat: 62.932417, lon: 27.676381, name: 'Alko Kuopio Päiväranta Citymarket', addr: 'Päivärannantie 18, Kuopio' }
 ];
+// Hakukohteet. Koko maan lista haetaan kerralla, joten omaa sijaintia ei lähetetä hakupalvelimelle.
+const KINDS = {
+  alko: { key: 'alkot-v3', old: 'alkot-v1', basic: BASIC, extra: EXTRA, manual: MANUAL,
+    find: 'Etsi lähin Alko', intro: 'Pullon suu näyttää suunnan lähimpään Alkoon.', loading: 'Haetaan myymälöitä…',
+    reload: 'Hae myymälät uudelleen', count: 'myymälää', failed: 'Myymälöiden haku ei onnistunut.',
+    name: t => t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
+    ok: t => t.shop && t.shop !== 'vacant',
+    same: (a, b) => distance(a, b) < 40 },
+  // Vierekkäiset baarit ovat eri paikkoja, joten samaksi tulkitaan vain samanniminen
+  baari: { key: 'baarit-v1', basic: BARS, manual: [],
+    find: 'Etsi lähin baari', intro: 'Pullon suu näyttää suunnan lähimpään baariin.', loading: 'Haetaan baareja…',
+    reload: 'Hae baarit uudelleen', count: 'baaria', failed: 'Baarien haku ei onnistunut.',
+    name: t => t.name || { pub: 'Pubi', nightclub: 'Yökerho' }[t.amenity] || 'Baari',
+    ok: t => /^(bar|pub|nightclub)$/.test(t.amenity),
+    same: (a, b) => a.name === b.name && distance(a, b) < 60 }
+};
+const places = {}, busy = {};
+let mode = 'alko', started = false;
 let listed = '', nearest = null, lastFix = 0, asking = false, denied = false;
-let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
+let pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
 
 // Kompassiruusu
 $('rose').innerHTML = [...Array(36)].map((_, i) =>
@@ -123,15 +148,15 @@ async function ask(query) {
   try { return await Promise.any(SERVERS.map(one)); }
   finally { clearTimeout(timer); stop.abort(); }
 }
-function merge(list, elements, extra = 0) {
+function merge(kind, list, elements, extra = 0) {
   const s = [...list];
   for (const e of elements) {
     const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
-    if (lat == null || lon == null || !t.shop || t.shop === 'vacant') continue;
+    if (lat == null || lon == null || !kind.ok(t)) continue;
     const p = { id: e.type + e.id, lat, lon, x: extra,
-      name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
+      name: kind.name(t),
       addr: [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ') };
-    if (!s.some(q => q.id === p.id || distance(p, q) < 40)) s.push(p); // sama myymälä kahdesti kartalla
+    if (!s.some(q => q.id === p.id || kind.same(p, q))) s.push(p); // sama paikka kahdesti kartalla
   }
   return s;
 }
@@ -152,37 +177,61 @@ function showStatus() {
   $('dial').classList.toggle('stale', isStale());
 }
 const readCache = k => { try { const c = JSON.parse(localStorage.getItem(k)); return c?.s?.length ? c : null; } catch { return null; } };
-const save = (s, t) => { try { localStorage.setItem(KEY, JSON.stringify({ t, s })); } catch {} };
-async function refresh() {
-  const basic = merge([], await ask(BASIC));
+const save = (k, s, t) => { try { localStorage.setItem(k, JSON.stringify({ t, s })); } catch {} };
+const refresh = m => busy[m] ??= fetchPlaces(m).finally(() => { delete busy[m]; });
+async function fetchPlaces(m) {
+  const kind = KINDS[m];
+  const set = (s, t) => { places[m] = s; save(kind.key, s, t); if (m === mode) update(); };
+  const basic = merge(kind, [], await ask(kind.basic));
   if (!basic.length) throw new Error('tyhjä');
+  if (!kind.extra) return set(basic, Date.now());
   // Vanhan lisähaun myymälät (x) pidetään, kunnes uusi lisähaku onnistuu. Jos se ei onnistu, yritetään huomenna.
-  const old = (stores || []).filter(o => o.x !== 0 && !basic.some(b => b.id === o.id || distance(b, o) < 40));
-  stores = [...basic, ...old]; save(stores, Date.now() - WEEK + DAY); update();
-  try { stores = merge(basic, await ask(EXTRA), 1); save(stores, Date.now()); update(); } catch {}
+  const old = (places[m] || []).filter(o => o.x !== 0 && !basic.some(b => b.id === o.id || kind.same(b, o)));
+  set([...basic, ...old], Date.now() - WEEK + DAY);
+  try { set(merge(kind, basic, await ask(kind.extra), 1), Date.now()); } catch {}
 }
 // Tallennettu lista heti käyttöön, vanhentunut päivitetään taustalla
-async function loadStores() {
-  const c = readCache(KEY) || readCache('alkot-v1');
-  if (!c) return new Promise((ok, no) => {
-    const seen = setInterval(() => { if (stores) { clearInterval(seen); ok(); } }, 100);
-    refresh().catch(e => { clearInterval(seen); no(e); });
-  });
-  stores = c.s; update();
-  if (Date.now() - c.t > WEEK || !readCache(KEY)) refresh().catch(() => {});
+async function load(m) {
+  if (places[m]) return;
+  const { key, old } = KINDS[m], c = readCache(key) || (old && readCache(old));
+  if (!c) return refresh(m);
+  places[m] = c.s;
+  if (Date.now() - c.t > WEEK || !readCache(key)) refresh(m).catch(() => {});
+}
+// Hakee valitun kohteen paikat ja näyttää ne
+async function show() {
+  const m = mode;
+  try { await load(m); if (m === mode) update(); }
+  catch { if (m === mode) fail(KINDS[m].failed + ' Tarkista verkkoyhteys ja yritä hetken päästä uudelleen.'); }
+}
+function setMode(m) {
+  if (!KINDS[m]) m = 'alko';
+  if (denied && !pos) started = false; // luvan puuttuessa aloitetaan alusta napista
+  mode = m; chosen = nearest = target = null; listed = '';
+  for (const b of document.querySelectorAll('#mode button')) b.setAttribute('aria-pressed', b.dataset.m === m);
+  for (const k in KINDS) $('hours-' + k).hidden = k !== m;
+  try { localStorage.setItem('kohde', m); } catch {}
+  $('reload').textContent = KINDS[m].reload;
+  for (const id of ['info', 'map', 'list', 'tools']) $(id).hidden = true;
+  $('start').hidden = false;
+  $('start').disabled = started;
+  $('start').textContent = started ? 'Etsitään…' : KINDS[m].find;
+  $('msg').textContent = started ? KINDS[m].loading : KINDS[m].intro;
+  if (started) show();
 }
 
-// Lähelle kävellen, kauemmas autolla
+// Lähelle kävellen, kauemmas Alkoon autolla ja baariin julkisilla
 function route(s) {
-  const walk = s.d < 3000, to = `${s.lat},${s.lon}`;
-  return APPLE ? `https://maps.apple.com/?daddr=${to}&dirflg=${walk ? 'w' : 'd'}`
-    : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=${walk ? 'walking' : 'driving'}`;
+  const way = s.d < 3000 ? 0 : mode === 'baari' ? 2 : 1, to = `${s.lat},${s.lon}`;
+  return APPLE ? `https://maps.apple.com/?daddr=${to}&dirflg=${'wdr'[way]}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=${['walking', 'driving', 'transit'][way]}`;
 }
 
 function update() {
+  const stores = places[mode];
   if (!pos || !stores) return;
   // Käsin lisätty jää pois, jos sama myymälä löytyy kartalta alle 150 m päästä
-  const all = [...stores, ...MANUAL.filter(m => !stores.some(s => distance(m, s) < 150))];
+  const all = [...stores, ...KINDS[mode].manual.filter(m => !stores.some(s => distance(m, s) < 150))];
   const near = all.map(s => ({ ...s, d: distance(pos, s) })).sort((a, b) => a.d - b.d);
   target = near.find(s => s.id === chosen) || near[0];
   $('info').hidden = $('map').hidden = $('list').hidden = false;
@@ -255,7 +304,7 @@ function onPos(p) {
   denied = false;
   lastFix = Date.now();
   pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: lastFix };
-  if (!stores && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. Haetaan myymälöitä…';
+  if (!places[mode] && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. ' + KINDS[mode].loading;
   update();
 }
 function onPosError(e) {
@@ -280,12 +329,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopGps(); else startGps();
 });
 $('reload').onclick = async () => {
-  const b = $('reload');
+  const b = $('reload'), m = mode;
   b.disabled = true; b.textContent = 'Haetaan…';
-  try { await refresh(); b.textContent = `Haettu ${stores.length} myymälää`; update(); }
-  catch { b.textContent = 'Haku ei onnistunut, yritä uudelleen'; }
+  let text;
+  try { await refresh(m); text = `Haettu ${places[m].length} ${KINDS[m].count}`; }
+  catch { text = 'Haku ei onnistunut, yritä uudelleen'; }
   b.disabled = false;
+  if (m === mode) b.textContent = text;
 };
+for (const b of document.querySelectorAll('#mode button')) b.onclick = () => { if (b.dataset.m !== mode) setMode(b.dataset.m); };
+{ let m = null; try { m = localStorage.getItem('kohde'); } catch {} setMode(m); }
 
 $('start').onclick = async () => {
   $('start').disabled = true;
@@ -298,10 +351,9 @@ $('start').onclick = async () => {
   addEventListener('deviceorientation', onOrient);
 
   if (!isSecureContext || !navigator.geolocation) return fail('Sijainti toimii vain https-osoitteessa. Avaa sovellus julkaistusta linkistä.');
+  started = true;
   startGps();
-
-  try { if (!stores) await loadStores(); update(); }
-  catch { fail('Myymälöiden haku ei onnistunut. Tarkista verkkoyhteys ja yritä hetken päästä uudelleen.'); }
+  show();
 };
 }
 </script>
