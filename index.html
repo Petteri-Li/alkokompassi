@@ -66,11 +66,12 @@ small{font-size:13px}
 <script>
 {
 const $ = id => document.getElementById(id);
-const KEY = 'alkot-v2', WEEK = 7 * 864e5, rad = Math.PI / 180;
+const KEY = 'alkot-v3', WEEK = 7 * 864e5, rad = Math.PI / 180;
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-const NAME = '(^|[ (])Alkon?([^a-zåäö0-9]|$)';
-const QUERY = `[out:json][timeout:60];area["ISO3166-1"="FI"][admin_level=2]->.a;
-(${['name', 'brand', 'operator'].map(k => `nwr["shop"]["${k}"~"${NAME}",i](area.a);`).join('')});out center tags;`;
+const HEAD = '[out:json][timeout:25];area["ISO3166-1"="FI"][admin_level=2]->.a;(', TAIL = ');out center tags;';
+// Perushaku on nopea. Lisähaku löytää muilla tavoin merkityt myymälät ja ajetaan taustalla.
+const BASIC = HEAD + 'nwr["shop"="alcohol"]["brand"~"^Alko( |$)",i](area.a);nwr["shop"="alcohol"]["name"~"^Alko( |$)",i](area.a);' + TAIL;
+const EXTRA = HEAD + 'nwr["brand"="Alko"](area.a);nwr["name"="Alko"](area.a);nwr["operator"="Alko"](area.a);nwr["operator"="Alko Oy"](area.a);' + TAIL;
 
 let listed = '', nearest = null, lastFix = 0, asking = false;
 let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
@@ -97,34 +98,53 @@ const fmt = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(
 // Eranto: magneettinen pohjoinen -> tosipohjoinen, karkea sovite Suomeen
 const declination = p => 10 + (p.lon - 25) * .45 + (p.lat - 60) * .3;
 
-// Myymälät: välimuisti viikoksi, sitten uusi haku
-async function loadStores(force) {
-  let old = null;
-  try { old = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (!force && old?.s?.length && Date.now() - old.t < WEEK) return old.s;
-  for (const url of SERVERS) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 65000);
+// Yksi haku: varapalvelin tulee mukaan, jos ensimmäinen ei vastaa 6 sekunnissa
+async function ask(query) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+  let failed;
+  const firstFailed = new Promise(r => failed = r);
+  const one = async (url, i) => {
+    if (i) await Promise.race([firstFailed, new Promise(r => setTimeout(r, 6000))]);
     try {
-      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: QUERY }), signal: stop.signal });
-      if (!r.ok) continue;
-      const data = await r.json(), s = [];
-      if (data.remark) continue; // palvelin keskeytti haun: lista olisi vajaa
-      for (const e of data.elements) {
-        const t = e.tags || {}; if (t.shop === 'vacant') continue;
-        const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
-        if (lat == null || lon == null) continue;
-        const p = { id: e.type + e.id, lat, lon,
-          name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
-          addr: [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ') };
-        if (!s.some(q => distance(p, q) < 40)) s.push(p); // sama myymälä kahdesti kartalla
-      }
-      if (!s.length) continue;
-      try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), s })); } catch {}
-      return s;
-    } catch {} finally { clearTimeout(timer); }
+      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: stop.signal });
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      if (/error|timed out|out of memory/i.test(data.remark || '')) throw new Error('vajaa');
+      return data.elements;
+    } catch (e) { if (!i) failed(); throw e; }
+  };
+  try { return await Promise.any(SERVERS.map(one)); }
+  finally { clearTimeout(timer); stop.abort(); }
+}
+function merge(list, elements) {
+  const s = [...list];
+  for (const e of elements) {
+    const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    if (lat == null || lon == null || !t.shop || t.shop === 'vacant') continue;
+    const p = { id: e.type + e.id, lat, lon,
+      name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
+      addr: [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ') };
+    if (!s.some(q => q.id === p.id || distance(p, q) < 40)) s.push(p); // sama myymälä kahdesti kartalla
   }
-  if (old?.s?.length) return old.s;
-  throw new Error('haku');
+  return s;
+}
+const readCache = k => { try { const c = JSON.parse(localStorage.getItem(k)); return c?.s?.length ? c : null; } catch { return null; } };
+const save = (s, t) => { try { localStorage.setItem(KEY, JSON.stringify({ t, s })); } catch {} };
+async function refresh() {
+  let s = merge([], await ask(BASIC));
+  if (!s.length) throw new Error('tyhjä');
+  stores = s; save(s, Date.now()); update();
+  try { s = merge(s, await ask(EXTRA)); stores = s; save(s, Date.now()); update(); } catch {}
+}
+// Tallennettu lista heti käyttöön, vanhentunut päivitetään taustalla
+async function loadStores() {
+  const c = readCache(KEY) || readCache('alkot-v1');
+  if (!c) return new Promise((ok, no) => {
+    const seen = setInterval(() => { if (stores) { clearInterval(seen); ok(); } }, 100);
+    refresh().catch(e => { clearInterval(seen); no(e); });
+  });
+  stores = c.s; update();
+  if (Date.now() - c.t > WEEK || !readCache(KEY)) refresh().catch(() => {});
 }
 
 function update() {
@@ -221,7 +241,7 @@ document.addEventListener('visibilitychange', () => {
 $('reload').onclick = async () => {
   const b = $('reload');
   b.disabled = true; b.textContent = 'Haetaan…';
-  try { stores = await loadStores(true); b.textContent = `Haettu ${stores.length} myymälää`; update(); }
+  try { await refresh(); b.textContent = `Haettu ${stores.length} myymälää`; update(); }
   catch { b.textContent = 'Haku ei onnistunut, yritä uudelleen'; }
   b.disabled = false;
 };
@@ -239,7 +259,7 @@ $('start').onclick = async () => {
   if (!isSecureContext || !navigator.geolocation) return fail('Sijainti toimii vain https-osoitteessa. Avaa sovellus julkaistusta linkistä.');
   startGps();
 
-  try { stores = stores || await loadStores(); update(); }
+  try { if (!stores) await loadStores(); update(); }
   catch { fail('Myymälöiden haku ei onnistunut. Tarkista verkkoyhteys ja yritä hetken päästä uudelleen.'); }
 };
 }
