@@ -73,6 +73,10 @@ const HEAD = '[out:json][timeout:25];area["ISO3166-1"="FI"][admin_level=2]->.a;(
 const BASIC = HEAD + 'nwr["shop"="alcohol"]["brand"~"^Alko( |$)",i](area.a);nwr["shop"="alcohol"]["name"~"^Alko( |$)",i](area.a);' + TAIL;
 const EXTRA = HEAD + 'nwr["brand"="Alko"](area.a);nwr["name"="Alko"](area.a);nwr["operator"="Alko"](area.a);nwr["operator"="Alko Oy"](area.a);' + TAIL;
 
+// Myymälät, jotka puuttuvat OpenStreetMapista. Lisää uusi rivi tähän.
+const MANUAL = [
+  { id: 'oma-2755', lat: 62.932417, lon: 27.676381, name: 'Alko Kuopio Päiväranta Citymarket', addr: 'Päivärannantie 18, Kuopio' }
+];
 let listed = '', nearest = null, lastFix = 0, asking = false;
 let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
 
@@ -149,7 +153,9 @@ async function loadStores() {
 
 function update() {
   if (!pos || !stores) return;
-  const near = stores.map(s => ({ ...s, d: distance(pos, s) })).sort((a, b) => a.d - b.d);
+  // Käsin lisätty jää pois, jos sama myymälä löytyy kartalta alle 150 m päästä
+  const all = [...stores, ...MANUAL.filter(m => !stores.some(s => distance(m, s) < 150))];
+  const near = all.map(s => ({ ...s, d: distance(pos, s) })).sort((a, b) => a.d - b.d);
   target = near.find(s => s.id === chosen) || near[0];
   $('info').hidden = $('map').hidden = $('list').hidden = false;
   $('start').hidden = true;
