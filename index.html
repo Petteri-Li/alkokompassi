@@ -17,7 +17,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system
 main{max-width:480px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;
  padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
 h1{font-size:20px;margin:0;font-weight:650}
-#dial{width:min(80vw,46dvh,360px);display:block}
+#dial{width:min(80vw,46dvh,360px);display:block}#dial.stale{opacity:.4}
 #dist{font-size:60px;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
 #name{font-size:22px;font-weight:650;margin-top:8px}
 #addr,#hint,small{color:var(--soft)}
@@ -66,7 +66,10 @@ small{font-size:13px}
 <script>
 {
 const $ = id => document.getElementById(id);
-const KEY = 'alkot-v3', WEEK = 7 * 864e5, rad = Math.PI / 180;
+const KEY = 'alkot-v3', DAY = 864e5, WEEK = 7 * DAY, rad = Math.PI / 180;
+const APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+const PERMIT = APPLE ? 'Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.'
+  : 'Salli se selaimen sivustoasetuksista ja tarkista, että puhelimen sijainti on päällä.';
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const HEAD = '[out:json][timeout:25];area["ISO3166-1"="FI"][admin_level=2]->.a;(', TAIL = ');out center tags;';
 // Perushaku on nopea. Lisähaku löytää muilla tavoin merkityt myymälät ja ajetaan taustalla.
@@ -77,7 +80,7 @@ const EXTRA = HEAD + 'nwr["brand"="Alko"](area.a);nwr["name"="Alko"](area.a);nwr
 const MANUAL = [
   { id: 'oma-2755', lat: 62.932417, lon: 27.676381, name: 'Alko Kuopio Päiväranta Citymarket', addr: 'Päivärannantie 18, Kuopio' }
 ];
-let listed = '', nearest = null, lastFix = 0, asking = false;
+let listed = '', nearest = null, lastFix = 0, asking = false, denied = false;
 let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
 
 // Kompassiruusu
@@ -120,25 +123,43 @@ async function ask(query) {
   try { return await Promise.any(SERVERS.map(one)); }
   finally { clearTimeout(timer); stop.abort(); }
 }
-function merge(list, elements) {
+function merge(list, elements, extra = 0) {
   const s = [...list];
   for (const e of elements) {
     const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     if (lat == null || lon == null || !t.shop || t.shop === 'vacant') continue;
-    const p = { id: e.type + e.id, lat, lon,
+    const p = { id: e.type + e.id, lat, lon, x: extra,
       name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
       addr: [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ') };
     if (!s.some(q => q.id === p.id || distance(p, q) < 40)) s.push(p); // sama myymälä kahdesti kartalla
   }
   return s;
 }
+// Perillä vain tarkalla sijainnilla. Kun kohde on epätarkkuuden sisällä, suuntaa ei voi näyttää.
+const place = () => target.d < 30 && pos.acc <= 50 ? 'Perillä' : target.d < pos.acc ? 'Lähellä' : '';
+const isStale = () => denied || Date.now() - lastFix > 30000;
+function status() {
+  if (!pos) return '';
+  const at = new Date(pos.t).toLocaleTimeString('fi-FI');
+  if (denied) return `Sijaintilupa puuttuu, joten näytetään sijainti klo ${at}. ${PERMIT}`;
+  if (isStale()) return `Sijainti ei päivity. Näytetään sijainti klo ${at}.`;
+  return pos.acc > 200 ? `Sijainti on epätarkka (noin ${fmt(pos.acc)}).` : '';
+}
+function showStatus() {
+  if (!pos || !target) return;
+  const text = status();
+  if ($('msg').textContent !== text) $('msg').textContent = text;
+  $('dial').classList.toggle('stale', isStale());
+}
 const readCache = k => { try { const c = JSON.parse(localStorage.getItem(k)); return c?.s?.length ? c : null; } catch { return null; } };
 const save = (s, t) => { try { localStorage.setItem(KEY, JSON.stringify({ t, s })); } catch {} };
 async function refresh() {
-  let s = merge([], await ask(BASIC));
-  if (!s.length) throw new Error('tyhjä');
-  stores = s; save(s, Date.now()); update();
-  try { s = merge(s, await ask(EXTRA)); stores = s; save(s, Date.now()); update(); } catch {}
+  const basic = merge([], await ask(BASIC));
+  if (!basic.length) throw new Error('tyhjä');
+  // Vanhan lisähaun myymälät (x) pidetään, kunnes uusi lisähaku onnistuu. Jos se ei onnistu, yritetään huomenna.
+  const old = (stores || []).filter(o => o.x !== 0 && !basic.some(b => b.id === o.id || distance(b, o) < 40));
+  stores = [...basic, ...old]; save(stores, Date.now() - WEEK + DAY); update();
+  try { stores = merge(basic, await ask(EXTRA), 1); save(stores, Date.now()); update(); } catch {}
 }
 // Tallennettu lista heti käyttöön, vanhentunut päivitetään taustalla
 async function loadStores() {
@@ -151,6 +172,13 @@ async function loadStores() {
   if (Date.now() - c.t > WEEK || !readCache(KEY)) refresh().catch(() => {});
 }
 
+// Lähelle kävellen, kauemmas autolla
+function route(s) {
+  const walk = s.d < 3000, to = `${s.lat},${s.lon}`;
+  return APPLE ? `https://maps.apple.com/?daddr=${to}&dirflg=${walk ? 'w' : 'd'}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=${walk ? 'walking' : 'driving'}`;
+}
+
 function update() {
   if (!pos || !stores) return;
   // Käsin lisätty jää pois, jos sama myymälä löytyy kartalta alle 150 m päästä
@@ -159,11 +187,11 @@ function update() {
   target = near.find(s => s.id === chosen) || near[0];
   $('info').hidden = $('map').hidden = $('list').hidden = false;
   $('start').hidden = true;
-  $('msg').textContent = pos.acc > 200 ? `Sijainti on epätarkka (noin ${fmt(pos.acc)}).` : '';
-  $('dist').textContent = target.d < 30 ? 'Perillä' : fmt(target.d);
+  showStatus();
+  $('dist').textContent = place() || fmt(target.d);
   $('name').textContent = target.name;
   $('addr').textContent = target.addr;
-  $('map').href = `https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
+  $('map').href = route(target);
   const rows = near.slice(0, 4);
   if (!rows.some(s => s.id === target.id)) rows.push(target);
   const ids = rows.map(s => s.id).join();
@@ -196,7 +224,10 @@ function draw() {
     const off = turn(bearing(pos, target) - h);
     shown += turn(off - shown) * .18;
     $('needle').setAttribute('transform', `rotate(${shown})`);
-    const hint = heading == null ? 'Ei kompassia: ylös on pohjoinen'
+    const at = place();
+    const hint = at === 'Perillä' ? 'Kohde on aivan vieressä'
+      : at ? 'Sijainti on liian epätarkka suunnan näyttämiseen'
+      : heading == null ? 'Ei kompassia: ylös on pohjoinen'
       : Math.abs(off) < 12 ? 'Suoraan eteenpäin' : Math.abs(off) > 150 ? 'Käänny ympäri'
       : off > 0 ? 'Käänny oikealle' : 'Käänny vasemmalle';
     if ($('hint').textContent !== hint) $('hint').textContent = hint;
@@ -221,22 +252,26 @@ function fail(text) {
 let watch = null, running = false;
 const GPS = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
 function onPos(p) {
+  denied = false;
   lastFix = Date.now();
   pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: lastFix };
   if (!stores && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. Haetaan myymälöitä…';
   update();
 }
 function onPosError(e) {
-  if (!pos) fail(e.code === 1 ? 'Sijaintilupa puuttuu. Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.' : 'Sijaintia ei löytynyt. Kokeile ulkona tai ikkunan lähellä.');
+  if (e.code === 1) denied = true;
+  showStatus();
+  if (!pos) fail(e.code === 1 ? 'Sijaintilupa puuttuu. ' + PERMIT : 'Sijaintia ei löytynyt. Kokeile ulkona tai ikkunan lähellä.');
 }
 function stopGps() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; }
 function startGps() { stopGps(); running = true; watch = navigator.geolocation.watchPosition(onPos, onPosError, GPS); }
 // iOS:n sijaintiseuranta voi jämähtää, joten uusi sijainti pyydetään 5 s välein, jos seuranta on hiljaa
 setInterval(() => {
-  if (!running || !pos || document.hidden || asking || Date.now() - lastFix < 4500) return;
+  if (running) showStatus();
+  if (denied || !running || !pos || document.hidden || asking || Date.now() - lastFix < 4500) return;
   if (Date.now() - lastFix > 20000) startGps();
   asking = true;
-  navigator.geolocation.getCurrentPosition(p => { asking = false; onPos(p); }, () => { asking = false; }, GPS);
+  navigator.geolocation.getCurrentPosition(p => { asking = false; onPos(p); }, e => { asking = false; onPosError(e); }, GPS);
 }, 5000);
 // Taustalla GPS pois päältä, palatessa heti takaisin
 document.addEventListener('visibilitychange', () => {
