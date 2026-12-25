@@ -30,9 +30,6 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--foil);outline-offse
 #list button{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;background:none;color:var(--ink);padding:10px 16px;border-radius:0;font-weight:500}
 #list button[aria-pressed=true]{background:#64182d;font-weight:700}
 #list span:last-child{flex:none;font-variant-numeric:tabular-nums}
-#pick{display:flex;background:var(--deep);border-radius:14px;padding:4px}
-#pick button{min-height:44px;padding:0 18px;font-size:15px;border-radius:10px;background:none;color:var(--soft)}
-#pick button[aria-pressed=true]{background:#64182d;color:var(--ink)}
 #tools{width:100%}#stamp{display:block;font-variant-numeric:tabular-nums}
 #reload{background:none;color:var(--ink);text-decoration:underline;padding:0 16px}
 a{color:inherit}
@@ -47,29 +44,12 @@ small{font-size:13px}
  <circle r="96" fill="#360815"/>
  <g id="rose" fill="#e9bfb9" font-size="13" font-weight="650" text-anchor="middle"></g>
  <g id="needle">
-  <g id="b-ruskea">
-   <path d="M-7-62h14v20c0 9 21 9 21 25v77q0 9-9 9h-38q-9 0-9-9v-77c0-16 21-16 21-25z" fill="#d9822b"/>
-   <path d="M-21-12q0-7 5-9v84h-1q-4 0-4-5z" fill="#f2ad5c"/>
-   <path d="M-9-63h18v6h-18z" fill="#fff1e6"/>
-   <path d="M-7-78h14q2 0 2 2v11h-18v-11q0-2 2-2z" fill="#a8683a"/>
-   <path d="M-28 2h56v42h-56z" fill="#fff1e6"/>
-   <path d="M-28 5h56v2h-56zM-28 39h56v2h-56z" fill="#d9822b"/>
-   <path d="M0 11l10 13h-6v11h-8v-11h-6z" fill="#4a0d1f"/>
-  </g>
-  <g id="b-marja" hidden>
-   <path d="M-6-66h12v26c0 10 13 12 13 27v74q0 8-8 8h-22q-8 0-8-8v-74c0-15 13-17 13-27z" fill="#f3dfe4"/>
-   <path d="M-15-14c1-9 6-12 9-16h12c3 4 8 7 9 16v74q0 5-5 5h-20q-5 0-5-5z" fill="#e0315a"/>
-   <path d="M-12-10h4v68h-4z" fill="#f5798f"/>
-   <path d="M-8-80h16v17h-16z" fill="#ffc94d"/>
-   <path d="M0-8l9 12h-5v10h-8v-10h-5z" fill="#fff1e6"/>
-   <g fill="#5b1a6b"><circle cx="-5" cy="34" r="6"/><circle cx="6" cy="36" r="6"/><circle cx="0" cy="45" r="6"/></g>
-   <path d="M0 29q1-8 9-8q-1 8-9 8z" fill="#79c98f"/>
-  </g>
+  <path d="M-7-72h14v30c0 12 13 14 13 30v62q0 8-8 8h-24q-8 0-8-8v-62c0-16 13-18 13-30z" fill="#79c98f"/>
+  <path d="M-8-76h16v18h-16z" fill="#ffc94d"/>
+  <path d="M-20-2h40v34h-40z" fill="#fff1e6"/>
+  <path d="M0 5l8 12h-5v9h-6v-9h-5z" fill="#4a0d1f"/>
  </g>
 </svg>
-<div id="pick" role="group" aria-label="Valitse pullo">
- <button data-b="ruskea">Ruskea viina</button><button data-b="marja">Marjaviina</button>
-</div>
 <div id="info" hidden>
  <div id="dist"></div>
  <div id="name"></div>
@@ -99,19 +79,6 @@ const MANUAL = [
 ];
 let listed = '', nearest = null, lastFix = 0, asking = false;
 let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
-
-// Neulana toimiva pullo, valinta jää muistiin
-function setBottle(b) {
-  if (!$('b-' + b)) b = 'ruskea';
-  for (const x of document.querySelectorAll('#pick button')) {
-    const on = x.dataset.b === b;
-    x.setAttribute('aria-pressed', on);
-    $('b-' + x.dataset.b).toggleAttribute('hidden', !on);
-  }
-  try { localStorage.setItem('pullo', b); } catch {}
-}
-for (const x of document.querySelectorAll('#pick button')) x.onclick = () => setBottle(x.dataset.b);
-{ let b = null; try { b = localStorage.getItem('pullo'); } catch {} setBottle(b); }
 
 // Kompassiruusu
 $('rose').innerHTML = [...Array(36)].map((_, i) =>
