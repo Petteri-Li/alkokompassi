@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<title>Alkokompassi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alkokompassi">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#4a0d1f">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<style>
+:root{--bg:#4a0d1f;--deep:#360815;--ink:#fff1e6;--soft:#e9bfb9;--glass:#79c98f;--foil:#ffc94d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:480px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;
+ padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+h1{font-size:20px;margin:0;font-weight:650}
+#dial{width:min(80vw,46dvh,360px);display:block}
+#dist{font-size:60px;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+#name{font-size:22px;font-weight:650;margin-top:8px}
+#addr,#hint,small{color:var(--soft)}
+#hint{min-height:1.45em}
+button,.btn{font:inherit;font-weight:650;min-height:52px;border:0;border-radius:14px;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--foil);outline-offset:3px}
+#start,.btn{display:flex;align-items:center;justify-content:center;width:100%;background:var(--foil);color:#33120a;text-decoration:none;padding:0 20px}
+#msg{margin:0}#msg:empty{display:none}
+#list{list-style:none;margin:0;padding:0;width:100%;background:var(--deep);border-radius:14px;overflow:hidden}
+#list button{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;background:none;color:var(--ink);padding:10px 16px;border-radius:0;font-weight:500}
+#list button[aria-pressed=true]{background:#64182d;font-weight:700}
+#list span:last-child{flex:none;font-variant-numeric:tabular-nums}
+a{color:inherit}
+[hidden]{display:none!important}
+small{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Alkokompassi</h1>
+<svg id="dial" viewBox="-100 -100 200 200" role="img" aria-label="Pullon suu osoittaa kohti Alkoa">
+ <circle r="96" fill="#360815"/>
+ <g id="rose" fill="#e9bfb9" font-size="13" font-weight="650" text-anchor="middle"></g>
+ <g id="needle">
+  <path d="M-7-72h14v30c0 12 13 14 13 30v62q0 8-8 8h-24q-8 0-8-8v-62c0-16 13-18 13-30z" fill="#79c98f"/>
+  <path d="M-8-76h16v18h-16z" fill="#ffc94d"/>
+  <path d="M-20-2h40v34h-40z" fill="#fff1e6"/>
+  <path d="M0 5l8 12h-5v9h-6v-9h-5z" fill="#4a0d1f"/>
+ </g>
+</svg>
+<div id="info" hidden>
+ <div id="dist"></div>
+ <div id="name"></div>
+ <div id="addr"></div>
+ <div id="hint"></div>
+</div>
+<p id="msg" role="status">Pullon suu näyttää suunnan lähimpään Alkoon.</p>
+<button id="start">Etsi lähin Alko</button>
+<a id="map" class="btn" hidden target="_blank" rel="noopener">Avaa reitti kartalla</a>
+<ul id="list" hidden></ul>
+<small>Tarkista aukiolo: <a href="https://www.alko.fi" target="_blank" rel="noopener">alko.fi</a><br>Myymälätiedot © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></small>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'alkot-v1', WEEK = 7 * 864e5, rad = Math.PI / 180;
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const QUERY = `[out:json][timeout:40];area["ISO3166-1"="FI"][admin_level=2]->.a;
+(nwr["shop"="alcohol"]["brand"~"^Alko( |$)",i](area.a);nwr["shop"="alcohol"]["name"~"^Alko( |$)",i](area.a););out center tags;`;
+
+let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
+
+// Kompassiruusu
+$('rose').innerHTML = [...Array(36)].map((_, i) =>
+  `<rect x="-.6" y="-93" width="1.2" height="${i % 9 ? 5 : 0}" transform="rotate(${i * 10})"/>`).join('') +
+  ['P', 'I', 'E', 'L'].map((t, i) => `<text y="-81" transform="rotate(${i * 90})">${t}</text>`).join('');
+
+// Etäisyys metreinä ja suunta asteina
+function distance(a, b) {
+  const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const d = (b.lon - a.lon) * rad;
+  const y = Math.sin(d) * Math.cos(b.lat * rad);
+  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos(d);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+}
+const turn = a => ((a % 360) + 540) % 360 - 180;
+const fmt = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 1e4 ? 1 : 0).replace('.', ',') + ' km';
+// Eranto: magneettinen pohjoinen -> tosipohjoinen, karkea sovite Suomeen
+const declination = p => 10 + (p.lon - 25) * .45 + (p.lat - 60) * .3;
+
+// Myymälät: välimuisti viikoksi, sitten uusi haku
+async function loadStores() {
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (old?.s?.length && Date.now() - old.t < WEEK) return old.s;
+  for (const url of SERVERS) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
+    try {
+      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: QUERY }), signal: stop.signal });
+      if (!r.ok) continue;
+      const s = [];
+      for (const e of (await r.json()).elements) {
+        const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+        if (lat == null || lon == null) continue;
+        const p = { id: e.type + e.id, lat, lon,
+          name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
+          addr: [[t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '), t['addr:city']].filter(Boolean).join(', ') };
+        if (!s.some(q => distance(p, q) < 40)) s.push(p); // sama myymälä kahdesti kartalla
+      }
+      if (!s.length) continue;
+      try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), s })); } catch {}
+      return s;
+    } catch {} finally { clearTimeout(timer); }
+  }
+  if (old?.s?.length) return old.s;
+  throw new Error('haku');
+}
+
+function update() {
+  if (!pos || !stores) return;
+  const near = stores.map(s => ({ ...s, d: distance(pos, s) })).sort((a, b) => a.d - b.d);
+  target = near.find(s => s.id === chosen) || near[0];
+  $('info').hidden = $('map').hidden = $('list').hidden = false;
+  $('start').hidden = true;
+  $('msg').textContent = pos.acc > 200 ? `Sijainti on epätarkka (noin ${fmt(pos.acc)}).` : '';
+  $('dist').textContent = target.d < 30 ? 'Perillä' : fmt(target.d);
+  $('name').textContent = target.name;
+  $('addr').textContent = target.addr;
+  $('map').href = `https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
+  const rows = near.slice(0, 4);
+  if (!rows.some(s => s.id === target.id)) rows.push(target);
+  $('list').replaceChildren(...rows.map(s => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    for (const t of [s.addr ? `${s.name}, ${s.addr}` : s.name, fmt(s.d)]) b.append(Object.assign(document.createElement('span'), { textContent: t }));
+    b.setAttribute('aria-pressed', s.id === target.id);
+    b.onclick = () => { chosen = s.id === near[0].id ? null : s.id; update(); };
+    li.append(b);
+    return li;
+  }));
+}
+
+function draw() {
+  const h = heading == null ? 0 : heading + (pos ? declination(pos) : 0);
+  roseShown += turn(-h - roseShown) * .18;
+  $('rose').setAttribute('transform', `rotate(${roseShown})`);
+  if (target) {
+    const off = turn(bearing(pos, target) - h);
+    shown += turn(off - shown) * .18;
+    $('needle').setAttribute('transform', `rotate(${shown})`);
+    const hint = heading == null ? 'Ei kompassia: ylös on pohjoinen'
+      : Math.abs(off) < 12 ? 'Suoraan eteenpäin' : Math.abs(off) > 150 ? 'Käänny ympäri'
+      : off > 0 ? 'Käänny oikealle' : 'Käänny vasemmalle';
+    if ($('hint').textContent !== hint) $('hint').textContent = hint;
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') { if (e.webkitCompassHeading >= 0) h = e.webkitCompassHeading; }
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  if (h != null) heading = h + (screen.orientation?.angle ?? window.orientation ?? 0);
+}
+
+function fail(text) {
+  $('msg').textContent = text;
+  $('start').disabled = false;
+  $('start').textContent = 'Yritä uudelleen';
+}
+
+let watch = null;
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  $('start').textContent = 'Etsitään…';
+  $('msg').textContent = 'Salli liike ja sijainti, kun puhelin kysyy.';
+  // iOS: lupa pitää pyytää heti napautuksesta
+  const D = window.DeviceOrientationEvent;
+  if (D?.requestPermission) { try { await D.requestPermission(); } catch {} }
+  addEventListener('deviceorientationabsolute', onOrient);
+  addEventListener('deviceorientation', onOrient);
+
+  if (!isSecureContext || !navigator.geolocation) return fail('Sijainti toimii vain https-osoitteessa. Avaa sovellus julkaistusta linkistä.');
+  if (watch != null) navigator.geolocation.clearWatch(watch);
+  watch = navigator.geolocation.watchPosition(p => {
+    pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+    if (!stores && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. Haetaan myymälöitä…';
+    update();
+  }, e => {
+    if (!pos) fail(e.code === 1 ? 'Sijaintilupa puuttuu. Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.' : 'Sijaintia ei löytynyt. Kokeile ulkona tai ikkunan lähellä.');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+
+  try { stores = stores || await loadStores(); update(); }
+  catch { fail('Myymälöiden haku ei onnistunut. Tarkista verkkoyhteys ja yritä hetken päästä uudelleen.'); }
+};
+}
+</script>
+</body>
+</html>
