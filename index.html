@@ -30,6 +30,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--foil);outline-offse
 #list button{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;background:none;color:var(--ink);padding:10px 16px;border-radius:0;font-weight:500}
 #list button[aria-pressed=true]{background:#64182d;font-weight:700}
 #list span:last-child{flex:none;font-variant-numeric:tabular-nums}
+#tools{width:100%}#stamp{display:block;font-variant-numeric:tabular-nums}
+#reload{background:none;color:var(--ink);text-decoration:underline;padding:0 16px}
 a{color:inherit}
 [hidden]{display:none!important}
 small{font-size:13px}
@@ -58,16 +60,19 @@ small{font-size:13px}
 <button id="start">Etsi lähin Alko</button>
 <a id="map" class="btn" hidden target="_blank" rel="noopener">Avaa reitti kartalla</a>
 <ul id="list" hidden></ul>
+<div id="tools" hidden><small id="stamp"></small><button id="reload">Hae myymälät uudelleen</button></div>
 <small>Tarkista aukiolo: <a href="https://www.alko.fi" target="_blank" rel="noopener">alko.fi</a><br>Myymälätiedot © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></small>
 </main>
 <script>
 {
 const $ = id => document.getElementById(id);
-const KEY = 'alkot-v1', WEEK = 7 * 864e5, rad = Math.PI / 180;
+const KEY = 'alkot-v2', WEEK = 7 * 864e5, rad = Math.PI / 180;
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-const QUERY = `[out:json][timeout:40];area["ISO3166-1"="FI"][admin_level=2]->.a;
-(nwr["shop"="alcohol"]["brand"~"^Alko( |$)",i](area.a);nwr["shop"="alcohol"]["name"~"^Alko( |$)",i](area.a););out center tags;`;
+const NAME = '(^|[ (])Alkon?([^a-zåäö0-9]|$)';
+const QUERY = `[out:json][timeout:60];area["ISO3166-1"="FI"][admin_level=2]->.a;
+(${['name', 'brand', 'operator'].map(k => `nwr["shop"]["${k}"~"${NAME}",i](area.a);`).join('')});out center tags;`;
 
+let listed = '', nearest = null, lastFix = 0, asking = false;
 let stores = null, pos = null, chosen = null, target = null, heading = null, shown = 0, roseShown = 0;
 
 // Kompassiruusu
@@ -88,23 +93,25 @@ function bearing(a, b) {
   return (Math.atan2(y, x) / rad + 360) % 360;
 }
 const turn = a => ((a % 360) + 540) % 360 - 180;
-const fmt = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 1e4 ? 1 : 0).replace('.', ',') + ' km';
+const fmt = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 1e4 ? 2 : 1).replace('.', ',') + ' km';
 // Eranto: magneettinen pohjoinen -> tosipohjoinen, karkea sovite Suomeen
 const declination = p => 10 + (p.lon - 25) * .45 + (p.lat - 60) * .3;
 
 // Myymälät: välimuisti viikoksi, sitten uusi haku
-async function loadStores() {
+async function loadStores(force) {
   let old = null;
   try { old = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (old?.s?.length && Date.now() - old.t < WEEK) return old.s;
+  if (!force && old?.s?.length && Date.now() - old.t < WEEK) return old.s;
   for (const url of SERVERS) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 65000);
     try {
       const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: QUERY }), signal: stop.signal });
       if (!r.ok) continue;
-      const s = [];
-      for (const e of (await r.json()).elements) {
-        const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+      const data = await r.json(), s = [];
+      if (data.remark) continue; // palvelin keskeytti haun: lista olisi vajaa
+      for (const e of data.elements) {
+        const t = e.tags || {}; if (t.shop === 'vacant') continue;
+        const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
         if (lat == null || lon == null) continue;
         const p = { id: e.type + e.id, lat, lon,
           name: t.branch && !/ /.test(t.name || '') ? 'Alko ' + t.branch : t.name || 'Alko',
@@ -133,14 +140,26 @@ function update() {
   $('map').href = `https://maps.apple.com/?daddr=${target.lat},${target.lon}&dirflg=w`;
   const rows = near.slice(0, 4);
   if (!rows.some(s => s.id === target.id)) rows.push(target);
-  $('list').replaceChildren(...rows.map(s => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    for (const t of [s.addr ? `${s.name}, ${s.addr}` : s.name, fmt(s.d)]) b.append(Object.assign(document.createElement('span'), { textContent: t }));
+  const ids = rows.map(s => s.id).join();
+  if (ids !== listed) { // rivit rakennetaan uudelleen vain, kun järjestys muuttuu
+    listed = ids;
+    $('list').replaceChildren(...rows.map(s => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.append(document.createElement('span'), document.createElement('span'));
+      b.onclick = () => { chosen = s.id === nearest ? null : s.id; update(); };
+      li.append(b);
+      return li;
+    }));
+  }
+  nearest = near[0].id;
+  [...$('list').querySelectorAll('button')].forEach((b, i) => {
+    const s = rows[i];
+    b.children[0].textContent = s.addr ? `${s.name}, ${s.addr}` : s.name;
+    b.children[1].textContent = fmt(s.d);
     b.setAttribute('aria-pressed', s.id === target.id);
-    b.onclick = () => { chosen = s.id === near[0].id ? null : s.id; update(); };
-    li.append(b);
-    return li;
-  }));
+  });
+  $('tools').hidden = false;
+  $('stamp').textContent = `Sijainti päivitetty ${new Date(pos.t).toLocaleTimeString('fi-FI')}, tarkkuus ±${Math.round(pos.acc)} m`;
 }
 
 function draw() {
@@ -173,7 +192,40 @@ function fail(text) {
   $('start').textContent = 'Yritä uudelleen';
 }
 
-let watch = null;
+let watch = null, running = false;
+const GPS = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
+function onPos(p) {
+  lastFix = Date.now();
+  pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: lastFix };
+  if (!stores && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. Haetaan myymälöitä…';
+  update();
+}
+function onPosError(e) {
+  if (!pos) fail(e.code === 1 ? 'Sijaintilupa puuttuu. Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.' : 'Sijaintia ei löytynyt. Kokeile ulkona tai ikkunan lähellä.');
+}
+function stopGps() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; }
+function startGps() { stopGps(); running = true; watch = navigator.geolocation.watchPosition(onPos, onPosError, GPS); }
+// iOS:n sijaintiseuranta voi jämähtää, joten uusi sijainti pyydetään 5 s välein, jos seuranta on hiljaa
+setInterval(() => {
+  if (!running || !pos || document.hidden || asking || Date.now() - lastFix < 4500) return;
+  if (Date.now() - lastFix > 20000) startGps();
+  asking = true;
+  navigator.geolocation.getCurrentPosition(p => { asking = false; onPos(p); }, () => { asking = false; }, GPS);
+}, 5000);
+// Taustalla GPS pois päältä, palatessa heti takaisin
+document.addEventListener('visibilitychange', () => {
+  if (!running) return;
+  asking = false;
+  if (document.hidden) stopGps(); else startGps();
+});
+$('reload').onclick = async () => {
+  const b = $('reload');
+  b.disabled = true; b.textContent = 'Haetaan…';
+  try { stores = await loadStores(true); b.textContent = `Haettu ${stores.length} myymälää`; update(); }
+  catch { b.textContent = 'Haku ei onnistunut, yritä uudelleen'; }
+  b.disabled = false;
+};
+
 $('start').onclick = async () => {
   $('start').disabled = true;
   $('start').textContent = 'Etsitään…';
@@ -185,14 +237,7 @@ $('start').onclick = async () => {
   addEventListener('deviceorientation', onOrient);
 
   if (!isSecureContext || !navigator.geolocation) return fail('Sijainti toimii vain https-osoitteessa. Avaa sovellus julkaistusta linkistä.');
-  if (watch != null) navigator.geolocation.clearWatch(watch);
-  watch = navigator.geolocation.watchPosition(p => {
-    pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
-    if (!stores && $('start').disabled) $('msg').textContent = 'Sijainti löytyi. Haetaan myymälöitä…';
-    update();
-  }, e => {
-    if (!pos) fail(e.code === 1 ? 'Sijaintilupa puuttuu. Salli se iPhonen asetuksista: Tietosuoja ja suojaus → Sijaintipalvelut → Safari.' : 'Sijaintia ei löytynyt. Kokeile ulkona tai ikkunan lähellä.');
-  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  startGps();
 
   try { stores = stores || await loadStores(); update(); }
   catch { fail('Myymälöiden haku ei onnistunut. Tarkista verkkoyhteys ja yritä hetken päästä uudelleen.'); }
